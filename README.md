@@ -18,13 +18,18 @@ It operates on blocks of 64 bytes, buffering partial blocks as needed.
 import md4
 
 # hash a string (also accepts seq and openArray)
-var ctx = NewMD4()
-ctx.Update("message digest")
-let result = ctx.Final()
+var ctx = nwMD4()
+ctx.udate("message digest")
+let result = ctx.final()
 
-import std/[sequtils, strutils]
-let hexstr = map(result, proc(x: byte): string = toHex(x)).join
-assert toLowerAscii(hexstr) == "d9130a8164549fe818874806e1c7014b"
+assert $result == "d9130a8164549fe818874806e1c7014b"
+
+## OR
+assert toMD4("message digest") == "d9130a8164549fe818874806e1c7014b"
+
+## OR
+assert $computeMD4("message digest") == "d9130a8164549fe818874806e1c7014b"
+
 ```
 
 # License
