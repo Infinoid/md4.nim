@@ -19,7 +19,7 @@ import md4
 
 # hash a string (also accepts seq and openArray)
 var ctx = newMD4()
-ctx.udate("message digest")
+ctx.update("message digest")
 let result = ctx.final()
 
 assert $result == "d9130a8164549fe818874806e1c7014b"
