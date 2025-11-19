@@ -13,27 +13,35 @@
 ## * This library makes no attempt to protect your data against side-channel attacks, or anything else, really.
 
 runnableExamples:
-    var ctx = NewMD4()
-    ctx.Update("message digest")
-    let result = ctx.Final()
-
     import std/[sequtils, strutils]
+
+    var ctx = newMD4()
+    ctx.update("message digest")
+    let result = ctx.finalize()
+
     let hexstr = map(result, proc(x: byte): string = toHex(x)).join
     assert toLowerAscii(hexstr) == "d9130a8164549fe818874806e1c7014b"
 
 
-import std/sequtils
+import std/sequtils, strutils
 
 const bufsize = 64
 
+type 
+    MD4StateError* = object of CatchableError
+
+    #MD4Digest* = distinct array[16, byte]
+    
 # MD4 context.
 type MD4_CTX = tuple
     state: array[4, uint32] # state (ABCD)
     buffer: array[64, byte] # input buffer
     buffered_bytes: int
     processed_blocks: int
+    finalized: bool
 
-proc NewMD4*(): MD4_CTX =
+proc newMD4*(): MD4_CTX =
+    result.finalized = false
     ## Initialize a new MD4 context.
     result.state = [
         0x67452301'u32,
@@ -124,7 +132,10 @@ proc process_block(ctx: var MD4_CTX) =
     ctx.state[2] += c
     ctx.state[3] += d
 
-proc Update*(ctx: var MD4_CTX, data: openArray[byte]) =
+proc update*(ctx: var MD4_CTX, data: openArray[byte]) =
+    ##check if ctx has already being finalized before calling update
+    if ctx.finalized:
+        raise newException(MD4StateError, "cannot update finalized context")   
     ## Hash some raw data.
     var inputlen = len(data)
     var inputoff = 0
@@ -153,23 +164,28 @@ proc Update*(ctx: var MD4_CTX, data: openArray[byte]) =
         inputoff += copysize
         inputlen -= copysize
 
-proc Update*(ctx: var MD4_CTX, data: seq[byte]) {.inline.} =
+proc update*(ctx: var MD4_CTX, data: seq[byte]) {.inline.} =
     ## Hash some raw data.
-    ctx.Update(data.toOpenArray(0, len(data)-1))
+    #ctx.finalized = false
+    ctx.update(data.toOpenArray(0, len(data)-1))
 
-proc Update*(ctx: var MD4_CTX, data: openArray[char]) {.inline.} =
+proc update*(ctx: var MD4_CTX, data: openArray[char]) {.inline.} =
     ## Hash some raw data.
-    ctx.Update(data.toOpenArrayByte(0, len(data)-1))
+    ctx.update(data.toOpenArrayByte(0, len(data)-1))
 
-proc Update*(ctx: var MD4_CTX, data: seq[char]) {.inline.} =
+proc update*(ctx: var MD4_CTX, data: seq[char]) {.inline.} =
     ## Hash some raw data.
-    ctx.Update(data.toOpenArrayByte(0, len(data)-1))
+    ctx.update(data.toOpenArrayByte(0, len(data)-1))
 
-proc Update*(ctx: var MD4_CTX, data: string) {.inline.} =
-    ## Interptet a string as bytes and hash it.
-    ctx.Update(data.toOpenArrayByte(0, len(data)-1))
+proc update*(ctx: var MD4_CTX, data: string) {.inline.} =
+    ## Interpret a string as bytes and hash it.
+    ctx.update(data.toOpenArrayByte(0, len(data)-1))
 
-proc Final*(ctx: var MD4_CTX): array[16, byte] =
+proc final*(ctx: var MD4_CTX): array[16, byte] =
+    ##check against refinalization
+    if ctx.finalized:
+        raise newException(MD4StateError, "cannot re-finalize already finalized context")
+   
     ## Generate the final output.  Only call this once.
     let bitcount = (ctx.buffered_bytes + (ctx.processed_blocks * bufsize)) shl 3
 
@@ -178,9 +194,9 @@ proc Final*(ctx: var MD4_CTX): array[16, byte] =
         55 - ctx.buffered_bytes
     else:
         119 - ctx.buffered_bytes
-    ctx.Update(@[0x80'u8])
-    ctx.Update(repeat(0x0'u8, padding))
-
+    ctx.update(@[0x80'u8])
+    ctx.update(repeat(0x0'u8, padding))
+    
     # add bit counts
     var counts: array[2, uint32]
     # echo fmt"bitcount is {bitcount:#x}"
@@ -188,6 +204,29 @@ proc Final*(ctx: var MD4_CTX): array[16, byte] =
     counts[1] = uint32(bitcount shr 32)
     var countbytes: seq[byte] = @[0, 0, 0, 0, 0, 0, 0, 0]
     unpack_le32(countbytes, counts)
-    ctx.Update(countbytes)
+    ctx.update(countbytes)
+    
+    ctx.finalized = true
 
     unpack_le32(result, ctx.state)
+
+
+
+#Convenience procs
+#This convenience procs are Nim MD5 library inspired
+#getMD5 ==> toMD4
+#toMD5 ==> computeMD4
+# `$` ==> `$`
+
+proc computeMD4*(data: string): array[16, byte] =
+    var ctx = newMD4()
+    ctx.update(data)
+    return ctx.final()
+
+proc `$`*(digest: array[16, byte]): string =
+    for byt in digest:
+        result.add(toLowerAscii(toHex(byt)))
+
+#getMD4(data: string) returns string of the hash
+proc toMD4*(data: string): string = 
+    return $computeMD4(data)
