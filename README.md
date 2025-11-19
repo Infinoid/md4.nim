@@ -18,7 +18,7 @@ It operates on blocks of 64 bytes, buffering partial blocks as needed.
 import md4
 
 # hash a string (also accepts seq and openArray)
-var ctx = nwMD4()
+var ctx = newMD4()
 ctx.udate("message digest")
 let result = ctx.final()
 
